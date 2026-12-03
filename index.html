@@ -45,7 +45,7 @@
 <div class="alert"><b>General Safety Advisory:</b> This app provides general fitness information and is not a substitute for professional medical advice. Warm up, use proper technique, choose manageable weights, rest between sessions, and stay hydrated. Stop exercising if you feel unwell, experience pain, dizziness, chest discomfort, or unusual shortness of breath. If you have health concerns or are unsure whether an exercise is suitable for you, consult a qualified healthcare professional.</div>
 <nav class="tabs"><button class="tab active" data-tab="workout" data-workout="A">Workout A</button><button class="tab" data-tab="workout" data-workout="B">Workout B</button><button class="tab" data-tab="guide">GUIDE</button><button class="tab" data-tab="progress">History</button></nav>
 <section id="workout" class="active">
-<div class="card"><p class="muted" id="scheduleText">3 non-consecutive days weekly · Week 1: A/B/A · Week 2: B/A/B. Your saved progress stays intact when switching.</p><h3 id="workoutTitle">Workout A</h3><div class="progress"><div class="bar" id="workBar"></div></div><div class="muted" id="doneText">0 sets completed</div><div id="exercises"></div><label class="muted">Session notes</label><textarea id="notes" placeholder="How did the session feel? Record anything helpful..."></textarea><div class="row" style="margin-top:10px"><button class="btn" id="finish">Save completed workout</button><button class="btn secondary" id="reset">Reset checkboxes</button></div></div>
+<div class="card"><p class="muted" id="scheduleText">3 non-consecutive days weekly · Week 1: A/B/A · Week 2: B/A/B. Your saved progress stays intact when switching.</p><h3 id="workoutTitle">Workout A</h3><div class="progress"><div class="bar" id="workBar"></div></div><div class="muted" id="doneText">0 sets completed</div><div id="exercises"></div><label class="muted">Session notes</label><textarea id="notes" placeholder="How did the session feel? Record anything helpful..."></textarea><div class="row" style="margin-top:10px"><button class="btn" id="finish">End session & switch to next</button><button class="btn secondary" id="reset">Reset checkboxes</button></div></div>
 </section>
 <section id="guide">
 <div class="card">
@@ -73,7 +73,6 @@ const routines={
  ],
  B:[
   ['Dumbbell Split Squat','2 sets · 8–10 each leg','2 min'],
-  ['Glute Bridge','2 sets · 10–15 reps','1–2 min'],
   ['Bent-Over Barbell Row','2 sets · 8–12 reps','2 min'],
   ['Dumbbell Squeeze Floor Press','2 sets · 10–12 reps','2 min'],
   ['Dumbbell Pullover on Floor','2 sets · 10–12 reps','1–2 min'],
@@ -89,19 +88,19 @@ const routines={
 };
 const KEY='fernIronV3';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-let state=load(KEY,{nextWorkout:localStorage.getItem('fernIronNextWorkout')||'A',current:localStorage.getItem('fernIronNextWorkout')||'A',checks:{A:{},B:{}},weights:{},reps:{},notes:{},logs:load('fernIronLog',[]),sessionStarted:false,sidePlank:{remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:''}});
+let state=load(KEY,{nextWorkout:localStorage.getItem('fernIronNextWorkout')||'B',current:localStorage.getItem('fernIronNextWorkout')||'B',checks:{A:{},B:{}},weights:{},reps:{},notes:{},logs:load('fernIronLog',[]),sessionStarted:false,sidePlank:{remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:''}});
 state.checks ||= {A:{},B:{}}; state.weights ||= {}; state.reps ||= {}; state.notes ||= {}; state.logs ||= [];
 let current=state.current==='B'?'B':'A',sidePlankInterval=null;
 state.sidePlank ||= {remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:''};
 const $=id=>document.getElementById(id);
-const persist=()=>{state.schema=6;state.current=current;state.nextWorkout=state.nextWorkout||'A';localStorage.setItem(KEY,JSON.stringify(state));localStorage.setItem('fernIronNextWorkout',state.nextWorkout);localStorage.setItem('fernIronLog',JSON.stringify(state.logs));};
+const persist=()=>{state.schema=7;state.current=current;state.nextWorkout=state.nextWorkout||'A';localStorage.setItem(KEY,JSON.stringify(state));localStorage.setItem('fernIronNextWorkout',state.nextWorkout);localStorage.setItem('fernIronLog',JSON.stringify(state.logs));};
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function setsFor(ex){return Number((ex[1].match(/^(\d+)/)||[])[1]||0)}
 function totalSets(w){return routines[w].reduce((n,e)=>n+setsFor(e),0)}
 function isSidePlank(i){return routines[current][i][0].toLowerCase()==='side plank'}
 function renderWorkout(){
  $('workoutTitle').textContent='Workout '+current;
- $('scheduleText').textContent=`Next in your rotation: Workout ${state.nextWorkout}. You can switch workouts manually; your saved progress stays intact.`;
+ $('scheduleText').textContent=`Next workout: ${state.nextWorkout}. Rotation alternates automatically after each saved session: B → A → B → A. You can end a session with unfinished exercises; they will be recorded as skipped or partial, and the next workout will be selected.`;
  const wrap=$('exercises');wrap.innerHTML='';
  routines[current].forEach((e,i)=>{
   const count=setsFor(e),item=document.createElement('div');item.className='exercise';
@@ -184,13 +183,29 @@ function resetSidePlank(){
  else p.status=`Set ${p.activeSet+1} reset. Start again on the left side.`;
  persist();restoreSidePlankUI();
 }
-function endSession(){const done=Object.values(state.checks[current]||{}).filter(Boolean).length,total=totalSets(current),next=current==='A'?'B':'A';if(!confirm(`Save Workout ${current} as ${done===total?'completed':'partial'} (${done}/${total} sets) and switch to Workout ${next}?`))return;const record={date:new Date().toLocaleString(),workout:current,status:done===total?'completed':'partial',completedSets:done,totalSets:total,completionPercent:Math.round(done/total*100),exercises:routines[current].map((e,i)=>({name:e[0],weight:state.weights[`${current}-${i}`]||'',reps:state.reps[`${current}-${i}`]||'',sets:Array.from({length:setsFor(e)},(_,j)=>!!state.checks[current][`${current}-${i}-${j}`])})),notes:state.notes[current]||''};state.logs.unshift(record);state.checks[current]={};state.notes[current]='';if(sidePlankInterval)pauseSidePlank('');state.sidePlank={remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:`Timer reset for the next Workout ${next} session.`};state.nextWorkout=next;current=next;state.current=current;state.sessionStarted=false;persist();renderWorkout();renderHistory();alert(`Saved ${record.status} session. Next workout: ${next}.`);}
-function renderHistory(){const div=$('history'),logs=state.logs;if(!logs.length){div.innerHTML='<p class="muted">No workouts saved yet.</p>';return;}div.innerHTML=logs.map(l=>`<div class="logitem"><b>${esc(l.workout)} · ${esc(l.date)}</b><p class="muted">${l.completedSets}/${l.totalSets||'—'} sets · ${l.status==='completed'?'Completed':'Partial session'}</p>${l.notes?`<p>${esc(l.notes)}</p>`:''}<details><summary>Exercise details</summary>${(l.exercises||[]).map(e=>`<p>${esc(e.name)} — ${esc(e.weight||'—')} kg · ${esc(e.reps||'not logged')}</p>`).join('')}</details></div>`).join('');}
+function endSession(){
+ const done=Object.values(state.checks[current]||{}).filter(Boolean).length,total=totalSets(current),next=current==='A'?'B':'A';
+ const exerciseRecords=routines[current].map((e,i)=>{
+  const sets=Array.from({length:setsFor(e)},(_,j)=>!!state.checks[current][`${current}-${i}-${j}`]);
+  const completed=sets.filter(Boolean).length;
+  return {name:e[0],weight:state.weights[`${current}-${i}`]||'',reps:state.reps[`${current}-${i}`]||'',sets,completedSets:completed,totalSets:sets.length,status:completed===sets.length?'completed':completed===0?'skipped':'partial'};
+ });
+ const skipped=exerciseRecords.filter(e=>e.status==='skipped').length,partial=exerciseRecords.filter(e=>e.status==='partial').length;
+ const status=done===total?'completed':'partial';
+ const detail=skipped||partial?`\n${skipped} skipped exercise(s), ${partial} partially completed exercise(s) will be saved in History.`:'\nAll prescribed sets are checked.';
+ if(!confirm(`Save Workout ${current} as ${status} (${done}/${total} sets) and switch to Workout ${next}?${detail}`))return;
+ const record={date:new Date().toLocaleString(),workout:current,status,completedSets:done,totalSets:total,completionPercent:Math.round(done/total*100),exercises:exerciseRecords,notes:state.notes[current]||''};
+ state.logs.unshift(record);state.checks[current]={};state.notes[current]='';
+ if(sidePlankInterval)pauseSidePlank('');
+ state.sidePlank={remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:`Timer reset for the next Workout ${next} session.`};
+ state.nextWorkout=next;current=next;state.current=current;state.sessionStarted=false;persist();renderWorkout();renderHistory();alert(`Session saved as ${status}. Next workout: ${next}.`);
+}
+function renderHistory(){const div=$('history'),logs=state.logs;if(!logs.length){div.innerHTML='<p class="muted">No workouts saved yet.</p>';return;}div.innerHTML=logs.map(l=>`<div class="logitem"><b>${esc(l.workout)} · ${esc(l.date)}</b><p class="muted">${l.completedSets}/${l.totalSets||'—'} sets · ${l.status==='completed'?'Completed':'Partial session'}</p>${l.notes?`<p>${esc(l.notes)}</p>`:''}<details><summary>Exercise details</summary>${(l.exercises||[]).map(e=>`<p>${esc(e.name)} — ${esc(e.weight||'—')} kg · ${esc(e.reps||'not logged')} · ${esc(e.status||((e.sets||[]).some(Boolean)?'partially logged':'not logged'))} (${(e.sets||[]).filter(Boolean).length}/${e.totalSets||((e.sets||[]).length)} sets)</p>`).join('')}</details></div>`).join('');}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{if(b.dataset.tab==='workout'){if(sidePlankInterval)pauseSidePlank('Timer paused because you switched away from the workout.');current=b.dataset.workout==='B'?'B':'A';state.current=current;persist();renderWorkout();}document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('section').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));if(b.dataset.tab==='progress')renderHistory();if(b.dataset.tab==='guide')renderAllGuides();});
 document.addEventListener('change',e=>{const t=e.target;if(t.matches('[data-check]')){if(t.disabled)return;state.checks[current][t.dataset.check]=t.checked;persist();updateCount();}if(t.matches('[data-weight]')){state.weights[t.dataset.weight]=t.value;persist();}if(t.matches('[data-reps]')){state.reps[t.dataset.reps]=t.value;persist();}});
 $('notes').oninput=e=>{state.notes[current]=e.target.value;persist();};$('reset').onclick=()=>{if(!confirm('Clear the checked sets for this workout? Your weights and history will remain.'))return;if(sidePlankInterval)pauseSidePlank('');state.checks[current]={};state.sidePlank={remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:'Timer reset. Start the next unfinished set on the left side.'};persist();renderWorkout();};$('finish').textContent='End session & switch to next';$('finish').onclick=endSession;
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='sidePlankStart')startSidePlank();if(t.id==='sidePlankPause'&&state.sidePlank.running)pauseSidePlank();if(t.id==='sidePlankReset')resetSidePlank();});
-$('export').onclick=()=>{persist();const blob=new Blob([JSON.stringify({version:6,state},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='crisdaniel-fit-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result),v=d.state||d;if(v.logs)state.logs=v.logs;if(v.checks)state.checks=v.checks;if(v.weights)state.weights=v.weights;if(v.reps)state.reps=v.reps;if(v.notes)state.notes=v.notes;if(v.nextWorkout)state.nextWorkout=v.nextWorkout;if(v.current)state.current=v.current;else state.current=state.nextWorkout||state.current;state.schema=Number(v.schema||d.version||0);current=state.current==='B'?'B':'A';migrateOldRoutine();persist();renderWorkout();renderHistory();alert('Backup imported successfully.');}catch{alert('That backup file is not valid.');}};r.readAsText(f);e.target.value='';};$('clearHistory').onclick=()=>{if(confirm('Delete all workout history on this device? Current workout progress will remain.')){state.logs=[];persist();renderHistory();}};
+$('export').onclick=()=>{persist();const blob=new Blob([JSON.stringify({version:7,state},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='crisdaniel-fit-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result),v=d.state||d;if(v.logs)state.logs=v.logs;if(v.checks)state.checks=v.checks;if(v.weights)state.weights=v.weights;if(v.reps)state.reps=v.reps;if(v.notes)state.notes=v.notes;if(v.nextWorkout)state.nextWorkout=v.nextWorkout;if(v.current)state.current=v.current;else state.current=state.nextWorkout||state.current;state.schema=Number(v.schema||d.version||0);current=state.current==='B'?'B':'A';migrateOldRoutine();persist();renderWorkout();renderHistory();alert('Backup imported successfully.');}catch{alert('That backup file is not valid.');}};r.readAsText(f);e.target.value='';};$('clearHistory').onclick=()=>{if(confirm('Delete all workout history on this device? Current workout progress will remain.')){state.logs=[];persist();renderHistory();}};
 // Full exercise library for both A and B workouts.
 const guideLibrary={
  A:[
@@ -208,7 +223,6 @@ const guideLibrary={
  ],
  B:[
   ["Dumbbell Split Squat","2 sets · 8–10 each leg","Quadriceps, glutes, balance","Stand in a split stance with feet about hip-width apart side-to-side. Start with bodyweight or hold light dumbbells at your sides.","Bend both knees to lower mostly straight down as far as comfortable, then push through the front foot to rise. Complete both legs.","Keep the front knee tracking over the toes and torso steady. Use a stable support if balance is uncertain.","split-squat"],
-  ["Glute Bridge","2 sets · 10–15 reps","Glutes, hamstrings, trunk stabilizers","Lie on your back with knees bent, feet flat about hip-width apart, and arms resting by your sides.","Brace gently and press through your feet to lift your hips until shoulders, hips, and knees form a comfortable line. Lower slowly.","Do not arch your lower back at the top. Stop at the point where your glutes are working without back discomfort.",""],
   ["Bent-Over Barbell Row","2 sets · 8–12 reps","Back, lats, rear shoulders, biceps","Stand hip-width apart, hold the bar securely, soften your knees, and hinge your hips with a neutral back.","Pull the bar toward your lower ribs or upper abdomen. Lower it under control until your arms extend comfortably.","Keep the bar close and trunk braced. Avoid jerking, rounding your back, or using a load you cannot control.","barbell-row"],
   ["Dumbbell Squeeze Floor Press","2 sets · 10–12 reps","Chest, triceps, front shoulders","Lie on your back with knees bent and feet flat. Hold dumbbells over your mid-chest, palms facing each other, and gently press them together.","Keep light inward pressure as you lower your upper arms to the floor, then press the dumbbells back up while maintaining the squeeze.","Do not let the dumbbells slip. Keep wrists stacked and use a comfortable elbow position; the squeeze does not isolate an inner-chest muscle.","floor-press-b"],
   ["Dumbbell Pullover on Floor","2 sets · 10–12 reps","Lats, chest, triceps long head and trunk stabilizers","Lie on your back with knees bent. Hold one light dumbbell securely with both hands above your chest, elbows softly bent.","Move the dumbbell slowly backward overhead only as far as your shoulders and back remain comfortable. Bring it back above your chest.","Keep your ribs down and avoid arching your lower back. Do not lower the weight beyond a controlled range; this also trains the lats.",""],
@@ -251,12 +265,12 @@ function renderAllGuides(){
 // One-time migration from the previous A/B routine while retaining history and matching exercise data.
 function migrateOldRoutine(){
  const schema=Number(state.schema||0);
- if(schema>=6)return;
+ if(schema>=7)return;
  const oldChecks=state.checks||{A:{},B:{}};
  const oldWeights=state.weights||{},oldReps=state.reps||{};
  const v4ToV5={A:{0:0,1:1,2:2,3:3,4:4,5:5,6:6,7:7,8:9},B:{0:0,1:1,3:3,4:5,5:6,6:7,7:9}};
  const v5ToV6={A:{0:0,1:2,2:4,3:1,4:5,5:6,6:8,7:9},B:{0:0,1:2,2:3,3:5,4:6,6:8,7:10,8:9,9:11}};
- const convert=(w,oldIndex)=>{let mid=oldIndex;if(schema<5){mid=v4ToV5[w]?.[oldIndex];if(mid===undefined)return undefined;}return v5ToV6[w]?.[mid];};
+ const convert=(w,oldIndex)=>{let mid=oldIndex;if(schema<5){mid=v4ToV5[w]?.[oldIndex];if(mid===undefined)return undefined;}if(schema<6){mid=v5ToV6[w]?.[mid];if(mid===undefined)return undefined;}if(w==='B'){if(mid===1)return undefined;if(mid>1)mid-=1;}return mid;};
  const newChecks={A:{},B:{}};
  for(const w of ['A','B']){
   for(const [oldKey,val] of Object.entries(oldChecks[w]||{})){
@@ -267,16 +281,17 @@ function migrateOldRoutine(){
  const newWeights={},newReps={};
  for(const [k,v] of Object.entries(oldWeights)){const m=k.match(/^([AB])-(\d+)$/);if(m){const n=convert(m[1],Number(m[2]));if(n!==undefined)newWeights[`${m[1]}-${n}`]=v;}else newWeights[k]=v;}
  for(const [k,v] of Object.entries(oldReps)){const m=k.match(/^([AB])-(\d+)$/);if(m){const n=convert(m[1],Number(m[2]));if(n!==undefined)newReps[`${m[1]}-${n}`]=v;}else newReps[k]=v;}
- state.checks=newChecks;state.weights=newWeights;state.reps=newReps;state.logs=state.logs||load('fernIronLog',[]);state.schema=6;
+ state.checks=newChecks;state.weights=newWeights;state.reps=newReps;state.logs=state.logs||load('fernIronLog',[]);state.schema=7;
  state.sidePlank={remaining:20,activeSet:null,side:'left',running:false,deadline:null,status:'New Side Plank timer ready. Each set includes both sides.'};
  delete state.plank;
- if(!state.nextWorkout)state.nextWorkout=localStorage.getItem('fernIronNextWorkout')||'A';
+ if(schema===6){state.nextWorkout='B';state.current='B';current='B';}
+ if(!state.nextWorkout)state.nextWorkout=localStorage.getItem('fernIronNextWorkout')||'B';
  if(!state.current)state.current=state.nextWorkout;
  persist();
 }
 if(!localStorage.getItem(KEY)){
  state.checks={A:load('fernIronChecksA',{}),B:load('fernIronChecksB',{})};
- state.logs=load('fernIronLog',[]);state.nextWorkout=localStorage.getItem('fernIronNextWorkout')||'A';state.current=state.nextWorkout;
+ state.logs=load('fernIronLog',[]);state.nextWorkout=localStorage.getItem('fernIronNextWorkout')||'B';state.current=state.nextWorkout;
  for(const k of Object.keys(localStorage)){if(k.startsWith('w-'))state.weights[k.slice(2)]=localStorage.getItem(k);if(k.startsWith('r-'))state.reps[k.slice(2)]=localStorage.getItem(k);}
  state.notes.A=localStorage.getItem('notes-A')||'';state.notes.B=localStorage.getItem('notes-B')||'';
 }
